@@ -67,6 +67,7 @@ class Player(pygame.sprite.Sprite):
         self.jump_count = 0
         self.hit = False
         self.hit_count = 0
+        self.on_moving_block = None
 
     def jump(self):
         self.y_vel = -self.GRAVITY * 6
@@ -74,6 +75,7 @@ class Player(pygame.sprite.Sprite):
         self.jump_count += 1
         if self.jump_count == 2:
             self.fall_count = 0
+        self.on_moving_block = None
         
     def move(self, dx, dy):
         self.rect.x += dx
@@ -141,8 +143,8 @@ class Player(pygame.sprite.Sprite):
         self.rect = self.sprite.get_rect(topleft=(self.rect.x, self.rect.y))
         self.mask = pygame.mask.from_surface(self.sprite)
 
-    def draw(self, win , offset_x):
-        win.blit(self.sprite, (self.rect.x - offset_x, self.rect.y))
+    def draw(self, win , offset_x, offset_y):
+        win.blit(self.sprite, (self.rect.x - offset_x, self.rect.y - offset_y))
 
 class Object(pygame.sprite.Sprite):
     def __init__(self, x, y, width, height, name=None):
@@ -153,8 +155,8 @@ class Object(pygame.sprite.Sprite):
         self.height = height
         self.name = name
 
-    def draw(self, win, offset_x):
-        win.blit(self.image, (self.rect.x - offset_x, self.rect.y))
+    def draw(self, win, offset_x, offset_y):
+        win.blit(self.image, (self.rect.x - offset_x, self.rect.y - offset_y))
 
 class Block(Object):
     def __init__(self, x, y, size):
@@ -163,7 +165,24 @@ class Block(Object):
         self.image.blit(block, (0, 0))
         self.mask = pygame.mask.from_surface(self.image)
 
-    
+
+class MovingBlock(Block):
+    def __init__(self, x, y, size, left_limit, right_limit, speed=2):
+        super().__init__(x, y, size)
+        self.left_limit = left_limit
+        self.right_limit = right_limit
+        self.speed = speed
+        self.direction = 1  # 1 for right, -1 for left
+
+    def loop(self):
+        self.rect.x += self.speed * self.direction
+        if self.rect.x >= self.right_limit:
+            self.direction = -1
+        elif self.rect.x <= self.left_limit:
+            self.direction = 1
+        self.mask = pygame.mask.from_surface(self.image)
+
+
 class Fire(Object):
     def __init__(self, x, y, width, height):
         super().__init__(x, y, width, height, "fire")
@@ -198,22 +217,22 @@ def get_background(name):
     _, _, width, height = image.get_rect()
     tiles = []
 
-    for i in range(WIDTH // width + 1):
-        for j in range(HEIGHT // height + 1):
+    for i in range(-WIDTH // width, 3 * WIDTH // width):
+        for j in range(-HEIGHT // height, 3 * HEIGHT // height):
             pos = [i * width, j * height]
             tiles.append(pos)
 
-    return tiles, image        
+    return tiles, image
 
 
-def draw(window, background, bg_image, player, objects, offset_x):
+def draw(window, background, bg_image, player, objects, offset_x, offset_y):
     for tile in background:
-        window.blit(bg_image, tile)
+        window.blit(bg_image, (tile[0] - offset_x, tile[1] - offset_y))
 
     for obj in objects:
-        obj.draw(window, offset_x)
+        obj.draw(window, offset_x, offset_y)
 
-    player.draw(window, offset_x)
+    player.draw(window, offset_x, offset_y)
 
 def handle_vertical_collision(player, objects, dy):
     collided_objects = []
@@ -222,6 +241,7 @@ def handle_vertical_collision(player, objects, dy):
             if dy > 0:
                 player.rect.bottom = obj.rect.top
                 player.landed()
+                player.on_moving_block = obj if isinstance(obj, MovingBlock) else None
             elif dy < 0:
                 player.rect.top = obj.rect.bottom
                 player.hit_head()
@@ -269,13 +289,38 @@ def main(window):
     player = Player(100, 100, 50, 50)
     fire = Fire(100, HEIGHT - block_size - 64, 16, 32)
     fire.on()
+    fire2 = Fire(block_size * 10 + 40, HEIGHT - block_size * 6 - 64, 16, 32)
+    fire2.on()
+    fire3 = Fire(block_size * 14 + 40, HEIGHT - block_size * 6 - 64, 16, 32)
+    fire3.on()
+    fire4 = Fire(block_size * 18 + 40, HEIGHT - block_size * 6 - 64, 16, 32)
+    fire4.on()
+    moving_block = MovingBlock(block_size * 13, HEIGHT - block_size * 6, block_size, block_size * 13, block_size * 15)
     floor = [Block(i * block_size, HEIGHT - block_size, block_size)
-             for i in range(-WIDTH // block_size, WIDTH * 2 // block_size)]
-    objects = [*floor, Block(0, HEIGHT - block_size * 2, block_size),
-    Block(block_size * 3, HEIGHT - block_size * 4, block_size), fire]
+             for i in range(-WIDTH // block_size, WIDTH * 3 // block_size)]
+    objects = [
+    *[Block(0, HEIGHT - block_size * (i + 1), block_size) for i in range(11)],
+    Block(block_size * 3, HEIGHT - block_size * 4, block_size),
+    Block(block_size * 4, HEIGHT - block_size * 5, block_size),
+    Block(block_size * 5, HEIGHT - block_size * 6, block_size),
+    Block(block_size * 6, HEIGHT - block_size * 6, block_size),
+    Block(block_size * 7, HEIGHT - block_size * 6, block_size),
+    Block(block_size * 8, HEIGHT - block_size * 6, block_size),
+    Block(block_size * 9, HEIGHT - block_size * 6, block_size),
+    Block(block_size * 10, HEIGHT - block_size * 6, block_size),
+    Block(block_size * 11, HEIGHT - block_size * 6, block_size),
+    Block(block_size * 12, HEIGHT - block_size * 6, block_size),
+    moving_block,
+    Block(block_size * 18, HEIGHT - block_size * 6, block_size),
+    Block(block_size * 19, HEIGHT - block_size * 6, block_size),
+    fire, fire2, fire3, fire4,
+    *floor
+    ]
 
     offset_x = 0
+    offset_y = 0
     scroll_area_width = 200
+    scroll_area_height = 200
 
     run = True
     while run:
@@ -292,13 +337,23 @@ def main(window):
 
         player.loop(FPS)
         fire.loop()
-        player.update() 
+        fire2.loop()
+        fire3.loop()
+        fire4.loop()
+        moving_block.loop()
+        if player.on_moving_block:
+            player.rect.x += player.on_moving_block.speed * player.on_moving_block.direction
+        player.update()
         handle_move(player, objects)
-        draw(window, background, bg_image, player, objects, offset_x)
+        draw(window, background, bg_image, player, objects, offset_x, offset_y)
 
         if((player.rect.right - offset_x >= WIDTH - scroll_area_width and player.x_vel > 0)) or (
             (player.rect.left - offset_x <= scroll_area_width and player.x_vel < 0)):
             offset_x += player.x_vel
+
+        if((player.rect.top - offset_y <= scroll_area_height and player.y_vel < 0)) or (
+            (player.rect.bottom - offset_y >= HEIGHT - scroll_area_height and player.y_vel > 0)):
+            offset_y += player.y_vel
 
         pygame.display.update()
 
